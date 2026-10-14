@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!-- Локальный путь к игре — в GameDir.props (не попадает в git). -->
+	<Import Project="GameDir.props" Condition="Exists('GameDir.props')" />
+
+	<PropertyGroup>
+		<TargetFramework>net6.0</TargetFramework>
+		<AssemblyName>NR.PhoneTrackPicker</AssemblyName>
+		<RootNamespace>NR.PhoneTrackPicker</RootNamespace>
+		<Version>0.1.0</Version>
+		<Nullable>disable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<LangVersion>latest</LangVersion>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+
+		<Interop>$(GameDir)\BepInEx\interop</Interop>
+		<Core>$(GameDir)\BepInEx\core</Core>
+	</PropertyGroup>
+
+	<Target Name="CheckGameDir" BeforeTargets="ResolveAssemblyReferences">
+		<Error Condition="'$(GameDir)' == '' Or !Exists('$(Interop)\Assembly-CSharp.dll')"
+		       Text="Укажи путь к игре с BepInEx в GameDir.props или -p:GameDir=..." />
+	</Target>
+
+	<ItemGroup>
+		<Reference Include="$(Core)\BepInEx.Core.dll" Private="false" />
+		<Reference Include="$(Core)\BepInEx.Unity.IL2CPP.dll" Private="false" />
+		<Reference Include="$(Core)\Il2CppInterop.Runtime.dll" Private="false" />
+		<Reference Include="$(Core)\Il2CppInterop.Common.dll" Private="false" />
+		<Reference Include="$(Core)\0Harmony.dll" Private="false" />
+
+		<Reference Include="$(Interop)\Il2Cppmscorlib.dll" Private="false" />
+		<Reference Include="$(Interop)\Il2CppSystem.dll" Private="false" />
+		<Reference Include="$(Interop)\UnityEngine.CoreModule.dll" Private="false" />
+		<Reference Include="$(Interop)\UnityEngine.InputLegacyModule.dll" Private="false" />
+		<Reference Include="$(Interop)\Rewired_Core.dll" Private="false" />
+		<Reference Include="$(Interop)\UnityEngine.AudioModule.dll" Private="false" />
+		<Reference Include="$(Interop)\UniTask.dll" Private="false" />
+		<Reference Include="$(Interop)\Assembly-CSharp.dll" Private="false" />
+	</ItemGroup>
+
+	<Target Name="CopyToGame" AfterTargets="Build" Condition="'$(SkipCopy)' != 'true'">
+		<MakeDir Directories="$(GameDir)\BepInEx\plugins\NR.PhoneTrackPicker" />
+		<Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\plugins\NR.PhoneTrackPicker" />
+	</Target>
+
+</Project>
