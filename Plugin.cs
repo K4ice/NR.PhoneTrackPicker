@@ -12,7 +12,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "nr.phonetrackpicker";
     public const string Name = "Phone Track Picker";
-    public const string Version = "0.2.1";
+    public const string Version = "0.3.1";
 
     internal static ManualLogSource Logger;
 

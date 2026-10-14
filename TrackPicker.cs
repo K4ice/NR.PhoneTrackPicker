@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 using PlanetJem.Audio;
 using PlanetJem.Core;
@@ -9,20 +10,23 @@ using CancellationToken = Il2CppSystem.Threading.CancellationToken;
 namespace NR.PhoneTrackPicker;
 
 /// <summary>
-/// Этап 2: выбор трека без своего интерфейса. Выбранный трек показывается
-/// в родной строке названия на телефоне, Enter — включить.
+/// Выбор трека на телефоне: ↑/↓ — листать, Enter — включить.
+/// Список рисует PhoneListView.
 /// </summary>
 public sealed class TrackPicker : MonoBehaviour
 {
     private RCC_DashboardInputs dash_;
     private AudioManager audio_;
+    private PhoneListView view_;
     private float nextSearch_;
 
+    private bool wasOpen_;
     private int selected_ = -1;
-    private float previewUntil_;
-    private bool previewShown_;
+    private float nextRefresh_;
+    private readonly List<string> names_ = new();
 
     private string lastBusyState_;
+    private static bool dumped_;
 
     public TrackPicker(IntPtr ptr) : base(ptr) { }
 
@@ -34,23 +38,68 @@ public sealed class TrackPicker : MonoBehaviour
         PhoneInput.Suspended = IsPhoneBusy();
         PhoneInput.Tick();
 
-        if (!PhoneInput.PhoneOpen || PhoneInput.Suspended)
+        bool open = PhoneInput.PhoneOpen && !PhoneInput.Suspended;
+        if (!open)
         {
-            if (previewShown_)
-                RestoreNowPlaying();
+            view_?.Hide();
+            wasOpen_ = false;
             selected_ = -1;
             return;
         }
 
-        if (PhoneInput.TapUp)
-            Move(-1);
-        if (PhoneInput.Raw.Pressed(InputActionId.NavDown))
-            Move(+1);
-        if (PhoneInput.Raw.Pressed(InputActionId.NavConfirm))
-            PlaySelected();
+        var playlist = CurrentPlaylist(out var player);
+        if (playlist?.Tracks == null || playlist.Tracks.Count == 0)
+        {
+            view_?.Hide();
+            return;
+        }
 
-        if (previewShown_ && Time.unscaledTime > previewUntil_)
-            RestoreNowPlaying();
+        int count = playlist.Tracks.Count;
+        int current = player.CurrentTrackIndex;
+        bool redraw = false;
+
+        if (!wasOpen_ || selected_ < 0 || selected_ >= count)
+        {
+            wasOpen_ = true;
+            selected_ = Mathf.Clamp(current, 0, count - 1);
+            redraw = true;
+        }
+
+        if (PhoneInput.TapUp) { selected_ = (selected_ - 1 + count) % count; redraw = true; }
+        if (PhoneInput.Raw.Pressed(InputActionId.NavDown)) { selected_ = (selected_ + 1) % count; redraw = true; }
+        if (PhoneInput.Raw.Pressed(InputActionId.NavConfirm)) PlaySelected(player, playlist);
+
+        // Раз в полсекунды — на случай, если трек сменился сам.
+        if (redraw || Time.unscaledTime >= nextRefresh_)
+        {
+            nextRefresh_ = Time.unscaledTime + 0.5f;
+            BuildNames(player, playlist);
+            EnsureView();
+            view_?.Show(names_, selected_, current);
+        }
+    }
+
+    private void EnsureView()
+    {
+        if (view_ is { IsAlive: true })
+            return;
+        view_ = null;
+        try
+        {
+            view_ = PhoneListView.Create(dash_.phoneNowPlaying);
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError($"Failed to create track list: {e}");
+        }
+    }
+
+    private void BuildNames(MusicPlayer player, MusicPlaylist playlist)
+    {
+        names_.Clear();
+        var tracks = playlist.Tracks;
+        for (int i = 0; i < tracks.Count; i++)
+            names_.Add(TrackName(player, tracks[i]));
     }
 
     private bool FindObjects()
@@ -62,9 +111,9 @@ public sealed class TrackPicker : MonoBehaviour
 
         if (!dashOk && dash_ is not null)
         {
-            // Сцена сменилась — новый телефон всегда опущен.
+            // Сцена сменилась — новый телефон всегда опущен, старый список уничтожен.
             PhoneInput.PhoneOpen = false;
-            previewShown_ = false;
+            view_ = null;
         }
 
         if (Time.unscaledTime < nextSearch_)
@@ -75,7 +124,16 @@ public sealed class TrackPicker : MonoBehaviour
         {
             dash_ = null;
             var d = FindObjectOfType(Il2CppType.Of<RCC_DashboardInputs>());
-            if (d != null) { dash_ = d.Cast<RCC_DashboardInputs>(); Plugin.Debug("RCC_DashboardInputs found."); }
+            if (d != null)
+            {
+                dash_ = d.Cast<RCC_DashboardInputs>();
+                Plugin.Debug("RCC_DashboardInputs found.");
+                if (Plugin.Verbose.Value && !dumped_ && dash_.mobilePhone != null)
+                {
+                    dumped_ = true;
+                    UiDump.Dump(dash_.mobilePhone);
+                }
+            }
         }
         if (!audioOk)
         {
@@ -93,34 +151,9 @@ public sealed class TrackPicker : MonoBehaviour
         return library?.GetPlaylist(player.State);
     }
 
-    private void Move(int delta)
+    private void PlaySelected(MusicPlayer player, MusicPlaylist playlist)
     {
-        var playlist = CurrentPlaylist(out var player);
-        int count = playlist?.Tracks?.Count ?? 0;
-        if (count == 0)
-        {
-            Plugin.Debug("No playlist to pick from.");
-            return;
-        }
-
-        if (selected_ < 0 || selected_ >= count)
-            selected_ = Mathf.Clamp(player.CurrentTrackIndex, 0, count - 1);
-        selected_ = ((selected_ + delta) % count + count) % count;
-
-        string name = TrackName(player, playlist.Tracks[selected_]);
-        dash_.phoneNowPlaying.SetText($"> {selected_ + 1}/{count}  {name}");
-        previewShown_ = true;
-        previewUntil_ = Time.unscaledTime + Plugin.PreviewSeconds.Value;
-        Plugin.Debug($"Selected {selected_ + 1}/{count}: {name}");
-    }
-
-    private void PlaySelected()
-    {
-        if (selected_ < 0)
-            return;
-
-        var playlist = CurrentPlaylist(out var player);
-        if (playlist?.Tracks == null || selected_ >= playlist.Tracks.Count)
+        if (selected_ < 0 || selected_ >= playlist.Tracks.Count)
             return;
         if (player.IsTransitioning)
         {
@@ -135,17 +168,7 @@ public sealed class TrackPicker : MonoBehaviour
 
         Plugin.Debug($"Play {selected_ + 1}: {TrackName(player, track)}");
         player.PlaySelectionAsync(playlist, selection, true, token);
-
-        selected_ = -1;
-        previewShown_ = false; // строку обновит сама игра, когда трек сменится
-    }
-
-    private void RestoreNowPlaying()
-    {
-        previewShown_ = false;
-        var now = audio_.Player?.NowPlaying;
-        if (now != null && dash_.phoneNowPlaying != null)
-            dash_.phoneNowPlaying.SetText(now.TrackName);
+        nextRefresh_ = 0f;
     }
 
     private static string TrackName(MusicPlayer player, MusicTrack track)
@@ -174,7 +197,7 @@ public sealed class TrackPicker : MonoBehaviour
                 $"anim={dash_.phoneCallAnim_inProgress} calling={dash_.phoneCall_phoneCallingSequence} " +
                 $"callObj={IsActive(dash_.phoneCall)} in={IsActive(dash_.phoneCall_incoming)} " +
                 $"out={IsActive(dash_.phoneCall_outgoing)} talk={IsActive(dash_.phoneCall_inProgress)} " +
-                $"home={IsActive(dash_.phoneHome)} carMenu={dash_.carMenu_active}";
+                $"home={IsActive(dash_.phoneHome)}";
             if (state != lastBusyState_)
             {
                 lastBusyState_ = state;

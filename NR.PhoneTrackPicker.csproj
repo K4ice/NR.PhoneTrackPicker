@@ -37,6 +37,9 @@
 		<Reference Include="$(Interop)\Rewired_Core.dll" Private="false" />
 		<Reference Include="$(Interop)\UnityEngine.AudioModule.dll" Private="false" />
 		<Reference Include="$(Interop)\UniTask.dll" Private="false" />
+		<Reference Include="$(Interop)\Unity.TextMeshPro.dll" Private="false" />
+		<Reference Include="$(Interop)\UnityEngine.UI.dll" Private="false" />
+		<Reference Include="$(Interop)\UnityEngine.UIModule.dll" Private="false" />
 		<Reference Include="$(Interop)\Assembly-CSharp.dll" Private="false" />
 	</ItemGroup>
 
