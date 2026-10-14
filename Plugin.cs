@@ -12,12 +12,11 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "nr.phonetrackpicker";
     public const string Name = "Phone Track Picker";
-    public const string Version = "0.3.1";
+    public const string Version = "1.0.0";
 
     internal static ManualLogSource Logger;
 
     internal static ConfigEntry<float> HoldSeconds;
-    internal static ConfigEntry<float> PreviewSeconds;
     internal static ConfigEntry<bool> Verbose;
 
     public override void Load()
@@ -26,10 +25,8 @@ public sealed class Plugin : BasePlugin
 
         HoldSeconds = Config.Bind("Controls", "HoldSeconds", 0.35f,
             "Сколько держать кнопку телефона (↑), чтобы открыть/закрыть его.");
-        PreviewSeconds = Config.Bind("Controls", "PreviewSeconds", 4f,
-            "Сколько секунд показывать выбранный трек, если ничего не нажимать.");
-        Verbose = Config.Bind("Debug", "Verbose", true,
-            "Подробный лог (пока мод в разработке — включено).");
+        Verbose = Config.Bind("Debug", "Verbose", false,
+            "Подробный лог для отладки.");
 
         Harmony.CreateAndPatchAll(typeof(PhoneInput), Guid);
 
