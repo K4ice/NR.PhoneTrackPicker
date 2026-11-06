@@ -18,6 +18,13 @@ internal sealed class PhoneListView
     private const int MenuCapacity = 4;
     private const int MinRows = 2;
 
+    /// <summary>Отступ названия слева и ширина колонки «NOW» (строка меню шириной 244).</summary>
+    private const float LabelIndent = 28f;
+    private const float StateWidth = 52f;
+
+    /// <summary>Один размер шрифта для всех строк (у родных пунктов меню 25).</summary>
+    private const float FontSize = 22f;
+
     private readonly RectTransform menu_;
     private readonly List<Row> rows_ = new();
 
@@ -66,7 +73,28 @@ internal sealed class PhoneListView
             {
                 label.enableWordWrapping = false;
                 label.overflowMode = TextOverflowModes.Ellipsis;
+                // У шаблона включено автоуменьшение: длинные названия становились мельче коротких.
+                label.enableAutoSizing = false;
+                label.fontSize = FontSize;
             }
+            var state = itemView?.state_?.text_;
+            if (state != null)
+            {
+                state.enableAutoSizing = false;
+                state.fontSize = FontSize;
+            }
+
+            // Блок списка — ближе к середине экрана, а не у левого края:
+            // отступ слева у названия и чуть уже колонка «NOW» справа.
+            var labelRect = itemView?.label_?.RectTransform;
+            if (labelRect != null)
+            {
+                labelRect.offsetMin = new Vector2(LabelIndent, labelRect.offsetMin.y);
+                labelRect.offsetMax = new Vector2(-StateWidth, labelRect.offsetMax.y);
+            }
+            var stateRect = itemView?.state_?.RectTransform;
+            if (stateRect != null)
+                stateRect.sizeDelta = new Vector2(StateWidth, stateRect.sizeDelta.y);
 
             view.rows_.Add(new Row
             {
