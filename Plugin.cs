@@ -12,23 +12,20 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "nr.phonetrackpicker";
     public const string Name = "Phone Track Picker";
-    public const string Version = "1.0.0";
+    public const string Version = "2.0.0";
 
     internal static ManualLogSource Logger;
 
-    internal static ConfigEntry<float> HoldSeconds;
     internal static ConfigEntry<bool> Verbose;
 
     public override void Load()
     {
         Logger = Log;
 
-        HoldSeconds = Config.Bind("Controls", "HoldSeconds", 0.35f,
-            "Сколько держать кнопку телефона (↑), чтобы открыть/закрыть его.");
         Verbose = Config.Bind("Debug", "Verbose", false,
             "Подробный лог для отладки.");
 
-        Harmony.CreateAndPatchAll(typeof(PhoneInput), Guid);
+        PhoneHooks.Install(new Harmony(Guid));
 
         ClassInjector.RegisterTypeInIl2Cpp<TrackPicker>();
         AddComponent<TrackPicker>();
