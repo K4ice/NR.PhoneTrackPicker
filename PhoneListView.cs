@@ -4,157 +4,234 @@ using PlanetJem.Phone;
 using PlanetJem.UI.Components;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace NR.PhoneTrackPicker;
 
 /// <summary>
-/// Список треков строками родного меню телефона (3.2.7).
-/// Строки — копии шаблона PhoneController.menuItemTemplate_ («Label ... State»),
-/// добавленные в конец menuContent_ (VerticalLayoutGroup сам раскладывает их под плеером).
+/// Список треков на домашнем экране телефона, под кнопками плеера — как в версии для 3.1.11:
+/// полоса подсветки выбранной строки и значок ▶ у играющего трека. Цвета — в жёлтой гамме телефона.
+///
+/// Координаты — в системе объекта "phone MUSIC" (в 3.2.7 он не изменился):
+/// контент центрирован по x=50, название трека y=-33, прогресс y=-61, кнопки y=-86.
 /// </summary>
 internal sealed class PhoneListView
 {
-    /// <summary>Сколько строк влезает в меню под плеером (высота меню 136 = 4 строки по 34).</summary>
-    private const int MenuCapacity = 4;
-    private const int MinRows = 2;
+    public const int Rows = 5;
 
-    /// <summary>Отступ названия слева и ширина колонки «NOW» (строка меню шириной 244).</summary>
-    private const float LabelIndent = 28f;
-    private const float StateWidth = 52f;
+    private const float CenterX = 50f;
+    private const float Top = -108f;     // верх списка
+    private const float Width = 196f;
+    private const float RowHeight = 30f;
+    private const float FontSize = 17f;
+    private const float TextLeft = 18f;  // отступ слева — место под значок ▶
+    private const float IconSize = 11f;
 
-    /// <summary>Один размер шрифта для всех строк (у родных пунктов меню 25).</summary>
-    private const float FontSize = 22f;
+    private readonly GameObject root_;
+    private readonly RectTransform bar_;
+    private readonly Image barImage_;
+    private readonly List<UIText> rows_ = new();
+    private Image icon_;
 
-    private readonly RectTransform menu_;
-    private readonly List<Row> rows_ = new();
+    public bool IsAlive => root_ != null && !root_.WasCollected && root_ != null;
 
-    private sealed class Row
+    private PhoneListView(GameObject root, RectTransform bar, Image barImage)
     {
-        public GameObject Go;
-        public UIPhoneMenuItemView View;
-        public UIText Label;
-        public UIText State;
+        root_ = root;
+        bar_ = bar;
+        barImage_ = barImage;
     }
 
-    public bool IsAlive => menu_ != null && !menu_.WasCollected && menu_ != null && rows_.Count > 0 && rows_[0].Go != null;
-
-    private PhoneListView(RectTransform menu)
-    {
-        menu_ = menu;
-    }
-
+    /// <summary>Создаёт список под плеером. null — если структура телефона не та.</summary>
     public static PhoneListView Create(PhoneController phone)
     {
-        var menu = phone?.menuContent_;
-        var template = phone?.menuItemTemplate_;
-        if (menu == null || template == null)
+        var songName = phone?.nowPlayingText_;
+        var music = songName?.transform.parent?.parent;
+        if (music == null)
         {
-            Plugin.Logger.LogWarning("Phone menu not found — list disabled.");
+            Plugin.Logger.LogWarning("Phone music screen not found — list disabled.");
             return null;
         }
 
-        var view = new PhoneListView(menu);
-        for (int i = 0; i < MenuCapacity; i++)
+        var root = NewUiObject("NR TrackList", music);
+        var rootRt = root.GetComponent<RectTransform>();
+        rootRt.anchorMin = rootRt.anchorMax = new Vector2(0.5f, 0.5f);
+        rootRt.pivot = new Vector2(0.5f, 1f);
+        rootRt.anchoredPosition = new Vector2(CenterX, Top);
+        rootRt.sizeDelta = new Vector2(Width, RowHeight * Rows);
+        root.AddComponent(Il2CppType.Of<RectMask2D>());
+
+        // Полоса подсветки — под текстом.
+        var barGo = NewUiObject("Highlight", root.transform);
+        var bar = barGo.GetComponent<RectTransform>();
+        SetRow(bar, 0);
+        var barImage = barGo.AddComponent(Il2CppType.Of<Image>()).Cast<Image>();
+        barImage.raycastTarget = false;
+
+        var view = new PhoneListView(root, bar, barImage);
+
+        for (int i = 0; i < Rows; i++)
         {
-            var go = Object.Instantiate(template.gameObject, menu, false).Cast<GameObject>();
-            go.name = $"NR Track {i}";
-            go.SetActive(false);
+            var go = Object.Instantiate(songName.gameObject, root.transform).Cast<GameObject>();
+            go.name = $"Row {i}";
+            var rt = go.GetComponent<RectTransform>();
+            rt.localScale = Vector3.one;
+            SetRow(rt, i);
+            rt.offsetMin = new Vector2(TextLeft, rt.offsetMin.y);
+            rt.offsetMax = new Vector2(-6f, rt.offsetMax.y);
 
-            // Строки не должны переводить свой текст по ключу локализации — текст наш.
-            foreach (var binding in go.GetComponentsInChildren(Il2CppType.Of<PlanetJem.UI.UILocaleBinding>(), true))
-                Object.Destroy(binding);
+            var tmp = go.GetComponent<TMP_Text>();
+            tmp.enableAutoSizing = false;
+            tmp.fontSize = FontSize;
+            tmp.enableWordWrapping = false;
+            tmp.overflowMode = TextOverflowModes.Ellipsis;
+            tmp.alignment = TextAlignmentOptions.MidlineLeft;
+            tmp.raycastTarget = false;
 
-            var itemView = go.GetComponent<UIPhoneMenuItemView>();
-
-            // У шаблона обрезка выключена (родные пункты короткие) — длинные названия
-            // треков вылезали за экран и налезали на «NOW». Обрезаем с многоточием.
-            var label = itemView?.label_?.text_;
-            if (label != null)
-            {
-                label.enableWordWrapping = false;
-                label.overflowMode = TextOverflowModes.Ellipsis;
-                // У шаблона включено автоуменьшение: длинные названия становились мельче коротких.
-                label.enableAutoSizing = false;
-                label.fontSize = FontSize;
-            }
-            var state = itemView?.state_?.text_;
-            if (state != null)
-            {
-                state.enableAutoSizing = false;
-                state.fontSize = FontSize;
-            }
-
-            // Блок списка — ближе к середине экрана, а не у левого края:
-            // отступ слева у названия и чуть уже колонка «NOW» справа.
-            var labelRect = itemView?.label_?.RectTransform;
-            if (labelRect != null)
-            {
-                labelRect.offsetMin = new Vector2(LabelIndent, labelRect.offsetMin.y);
-                labelRect.offsetMax = new Vector2(-StateWidth, labelRect.offsetMax.y);
-            }
-            var stateRect = itemView?.state_?.RectTransform;
-            if (stateRect != null)
-                stateRect.sizeDelta = new Vector2(StateWidth, stateRect.sizeDelta.y);
-
-            view.rows_.Add(new Row
-            {
-                Go = go,
-                View = itemView,
-                Label = itemView?.label_,
-                State = itemView?.state_,
-            });
+            view.rows_.Add(go.GetComponent<UIText>());
         }
 
-        Plugin.Debug($"Track list created in '{menu.name}' ({MenuCapacity} rows).");
+        // Значок «играет» — копия родной кнопки PLAY с телефона.
+        var play = music.Find("PLAY");
+        if (play != null)
+        {
+            var iconGo = Object.Instantiate(play.gameObject, root.transform).Cast<GameObject>();
+            iconGo.name = "Now Playing Icon";
+            iconGo.SetActive(true);
+            var icon = iconGo.GetComponent<RectTransform>();
+            icon.anchorMin = icon.anchorMax = new Vector2(0f, 1f);
+            icon.pivot = new Vector2(0.5f, 0.5f);
+            icon.sizeDelta = new Vector2(IconSize, IconSize);
+            icon.localScale = Vector3.one;
+            view.icon_ = iconGo.GetComponent<Image>();
+        }
+        else
+        {
+            Plugin.Logger.LogWarning("PLAY icon not found — current track will not be marked.");
+        }
+
+        root.SetActive(false);
+        Plugin.Debug($"Track list created under '{music.name}'.");
         return view;
     }
 
     public void Hide()
     {
-        if (!IsAlive)
-            return;
-        foreach (var row in rows_)
-            if (row.Go.activeSelf)
-                row.Go.SetActive(false);
+        if (IsAlive && root_.activeSelf)
+            root_.SetActive(false);
     }
 
-    /// <summary>names — весь плейлист, selected — выбранный, current — играющий.</summary>
-    public void Show(IReadOnlyList<string> names, int selected, int current)
+    /// <summary>names — весь плейлист, selected — выбранный, current — играющий, accent — жёлтый цвет телефона.</summary>
+    public void Show(IReadOnlyList<string> names, int selected, int current, Color accent)
     {
         if (!IsAlive)
             return;
+        if (!root_.activeSelf)
+            root_.SetActive(true);
 
-        int visible = Mathf.Clamp(MenuCapacity - CountNativeRows(), MinRows, MenuCapacity);
-        visible = Mathf.Min(visible, names.Count);
-        int first = Mathf.Clamp(selected - visible / 2, 0, Mathf.Max(0, names.Count - visible));
+        // Весь текст и ▶ — тем же жёлтым, что иконки плеера; выбор выделяет только полоса.
+        barImage_.color = new Color(accent.r, accent.g, accent.b, 0.12f);
 
-        for (int i = 0; i < rows_.Count; i++)
+        int count = names.Count;
+        int first = Mathf.Clamp(selected - Rows / 2, 0, Mathf.Max(0, count - Rows));
+
+        for (int i = 0; i < Rows; i++)
         {
-            var row = rows_[i];
             int index = first + i;
-            bool show = i < visible;
-            if (row.Go.activeSelf != show)
-                row.Go.SetActive(show);
-            if (!show)
+            var row = rows_[i];
+            bool visible = index < count;
+            row.gameObject.SetActive(visible);
+            if (!visible)
                 continue;
 
-            row.Go.transform.SetAsLastSibling();
-            row.Label?.SetText(names[index]);
-            row.State?.SetText(index == current ? "NOW" : "");
-            row.View?.SetSelected(index == selected, PhoneHooks.NormalColor, PhoneHooks.FocusColor);
+            row.SetText(names[index]);
+            row.Color = accent;
+        }
+
+        SetRow(bar_, selected - first);
+
+        if (icon_ != null)
+        {
+            int row = current - first;
+            bool show = row >= 0 && row < Rows;
+            icon_.gameObject.SetActive(show);
+            if (show)
+            {
+                icon_.rectTransform.anchoredPosition = new Vector2(TextLeft / 2f + 1f, -row * RowHeight - RowHeight / 2f);
+                icon_.color = accent;
+            }
         }
     }
 
-    /// <summary>Сколько родных строк меню сейчас видно (например, «Сообщения»).</summary>
-    private int CountNativeRows()
+    private static void SetRow(RectTransform rt, int row)
     {
-        int count = 0;
-        for (int i = 0; i < menu_.childCount; i++)
-        {
-            var child = menu_.GetChild(i);
-            if (child.gameObject.activeSelf && !child.name.StartsWith("NR Track"))
-                count++;
-        }
-        return count;
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0f, -row * RowHeight);
+        rt.sizeDelta = new Vector2(0f, RowHeight);
+    }
+
+    internal static GameObject NewUiObject(string name, Transform parent)
+    {
+        var go = new GameObject(name);
+        go.AddComponent(Il2CppType.Of<RectTransform>());
+        go.layer = parent.gameObject.layer;
+        go.transform.SetParent(parent, false);
+        return go;
+    }
+}
+
+/// <summary>
+/// Уведомление о сообщениях в левом верхнем углу экрана: «MSG 2 [0]».
+/// Копия родного текста часов (тот же шрифт), зеркально — у левого края.
+/// </summary>
+internal sealed class MessageBadge
+{
+    private readonly UIText text_;
+
+    public bool IsAlive => text_ != null && !text_.WasCollected && text_ != null;
+
+    private MessageBadge(UIText text) => text_ = text;
+
+    public static MessageBadge Create(PhoneController phone)
+    {
+        var time = phone?.timeText_;
+        if (time == null)
+            return null;
+
+        var go = Object.Instantiate(time.gameObject, time.transform.parent).Cast<GameObject>();
+        go.name = "NR Message Badge";
+        var rt = go.GetComponent<RectTransform>();
+        var src = time.RectTransform;
+        // Часы стоят справа сверху (выравнивание TopRight) — ставим зеркально слева, правее значка сети.
+        rt.anchoredPosition = new Vector2(-src.anchoredPosition.x + BadgeShiftX, src.anchoredPosition.y);
+
+        var tmp = go.GetComponent<TMP_Text>();
+        tmp.alignment = TextAlignmentOptions.TopLeft;
+        tmp.enableWordWrapping = false;
+
+        go.SetActive(false);
+        Plugin.Debug("Message badge created.");
+        return new MessageBadge(go.GetComponent<UIText>());
+    }
+
+    /// <summary>Сдвиг вправо, чтобы не налезать на значок сети в левом углу.</summary>
+    private const float BadgeShiftX = 22f;
+
+    public void Show(int count, string key, Color accent)
+    {
+        if (!IsAlive)
+            return;
+        if (!text_.gameObject.activeSelf)
+            text_.gameObject.SetActive(true);
+        text_.SetText($"MSG {count} [{key}]");
+        text_.Color = accent;
+    }
+
+    public void Hide()
+    {
+        if (IsAlive && text_.gameObject.activeSelf)
+            text_.gameObject.SetActive(false);
     }
 }

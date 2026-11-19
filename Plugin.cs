@@ -17,10 +17,14 @@ public sealed class Plugin : BasePlugin
     internal static ManualLogSource Logger;
 
     internal static ConfigEntry<bool> Verbose;
+    internal static ConfigEntry<UnityEngine.KeyCode> MessagesKey;
 
     public override void Load()
     {
         Logger = Log;
+
+        MessagesKey = Config.Bind("Controls", "MessagesKey", UnityEngine.KeyCode.Alpha0,
+            "Клавиша, открывающая сообщения на телефоне (Alpha0 = цифра 0, работает и 0 на цифровом блоке).");
 
         Verbose = Config.Bind("Debug", "Verbose", false,
             "Подробный лог для отладки.");

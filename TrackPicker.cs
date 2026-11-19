@@ -10,19 +10,20 @@ using CancellationToken = Il2CppSystem.Threading.CancellationToken;
 namespace NR.PhoneTrackPicker;
 
 /// <summary>
-/// Список треков на домашнем экране телефона (3.2.7).
-/// Фокус попадает в список по ↓ с последней строки меню, выходит по ↑ с первого трека.
-/// Ввод перехватывает PhoneHooks, список рисует PhoneListView.
+/// Список треков на домашнем экране телефона (3.2.7) — виден сразу, как только телефон поднят.
+/// Ввод перехватывает PhoneHooks, список рисует PhoneListView, уведомление о сообщениях — MessageBadge.
 /// </summary>
 public sealed class TrackPicker : MonoBehaviour
 {
     public static TrackPicker Instance { get; private set; }
 
+    /// <summary>Список сейчас на экране (телефон поднят, домашний экран, без звонков).</summary>
     public bool ListActive { get; private set; }
 
     private PhoneController phone_;
     private AudioManager audio_;
     private PhoneListView view_;
+    private MessageBadge badge_;
     private float nextSearch_;
 
     private int selected_;
@@ -42,12 +43,10 @@ public sealed class TrackPicker : MonoBehaviour
             return;
         }
 
-        if (ListActive && !CanUseList())
-            ExitList("phone not available");
-
         if (!ListActive)
         {
             view_?.Hide();
+            badge_?.Hide();
             return;
         }
 
@@ -66,38 +65,33 @@ public sealed class TrackPicker : MonoBehaviour
                phone.foreignUiDepth_ == 0 && !phone.houseViewingActive_;
     }
 
-    /// <summary>Ниже текущей строки фокуса нет видимых строк (скрытые пункты меню, например «Сообщения» без сообщений, не считаем).</summary>
-    public bool IsFocusOnLastRow()
+    /// <summary>Включить/выключить список. При включении выбор встаёт на играющий трек.</summary>
+    public void SetActive(bool active, PhoneController phone)
     {
-        var phone = Phone();
-        int count = phone.FocusCount;
-        for (int i = phone.focus_ + 1; i < count; i++)
-            if (phone.IsFocusVisible(i))
-                return false;
-        return true;
-    }
-
-    public void EnterList()
-    {
-        var playlist = CurrentPlaylist(out var player);
-        if (playlist?.Tracks == null || playlist.Tracks.Count == 0)
+        if (active == ListActive)
             return;
 
-        selected_ = Mathf.Clamp(player.CurrentTrackIndex, 0, playlist.Tracks.Count - 1);
-        ListActive = true;
-        Plugin.Debug($"List: enter at {selected_ + 1}/{playlist.Tracks.Count}");
-        RefreshPhone();
-        Redraw();
-    }
+        if (active)
+        {
+            var playlist = CurrentPlaylist(out var player);
+            if (playlist?.Tracks == null || playlist.Tracks.Count == 0)
+                return;
+            selected_ = Mathf.Clamp(player.CurrentTrackIndex, 0, playlist.Tracks.Count - 1);
+            ListActive = true;
+            Plugin.Debug($"List: show at {selected_ + 1}/{playlist.Tracks.Count}");
+            Redraw();
+        }
+        else
+        {
+            ListActive = false;
+            view_?.Hide();
+            badge_?.Hide();
+            PhoneHooks.RestoreNativeMenu(phone);
+            Plugin.Debug("List: hide");
+        }
 
-    public void ExitList(string reason)
-    {
-        if (!ListActive)
-            return;
-        ListActive = false;
-        view_?.Hide();
-        Plugin.Debug($"List: exit ({reason})");
-        RefreshPhone();
+        if (phone != null)
+            phone.promptsDirty_ = true;
     }
 
     public void Move(int delta)
@@ -106,16 +100,17 @@ public sealed class TrackPicker : MonoBehaviour
         int count = playlist?.Tracks?.Count ?? 0;
         if (count == 0)
             return;
-
-        int next = selected_ + delta;
-        if (next < 0)
-        {
-            ExitList("up from top");
-            return;
-        }
-        selected_ = Mathf.Min(next, count - 1);
+        selected_ = Mathf.Clamp(selected_ + delta, 0, count - 1);
         Redraw();
     }
+
+    public bool SelectedIsCurrent()
+    {
+        var player = audio_?.Player;
+        return player != null && player.CurrentTrackIndex == selected_;
+    }
+
+    public int MessageCount(PhoneController phone) => phone?.texts_?.Count ?? 0;
 
     public void PlaySelected()
     {
@@ -149,32 +144,34 @@ public sealed class TrackPicker : MonoBehaviour
         for (int i = 0; i < playlist.Tracks.Count; i++)
             names_.Add(TrackName(player, playlist.Tracks[i]));
 
-        EnsureView();
-        view_?.Show(names_, selected_, player.CurrentTrackIndex);
+        EnsureViews();
+        view_?.Show(names_, selected_, player.CurrentTrackIndex, PhoneHooks.Accent);
+
+        int messages = MessageCount(Phone());
+        if (messages > 0)
+            badge_?.Show(messages, KeyLabel(Plugin.MessagesKey.Value), PhoneHooks.Accent);
+        else
+            badge_?.Hide();
     }
 
-    /// <summary>Перерисовать родные строки меню и подсказки (цвет фокуса, Pause/Play).</summary>
-    private void RefreshPhone()
+    private static string KeyLabel(KeyCode key) => key switch
     {
-        var phone = Phone();
-        if (phone == null)
-            return;
-        phone.promptsDirty_ = true;
-        phone.RefreshHome();
-    }
+        >= KeyCode.Alpha0 and <= KeyCode.Alpha9 => ((int)(key - KeyCode.Alpha0)).ToString(),
+        _ => key.ToString(),
+    };
 
-    private void EnsureView()
+    private void EnsureViews()
     {
-        if (view_ is { IsAlive: true })
-            return;
-        view_ = null;
         try
         {
-            view_ = PhoneListView.Create(Phone());
+            if (view_ is not { IsAlive: true })
+                view_ = PhoneListView.Create(Phone());
+            if (badge_ is not { IsAlive: true })
+                badge_ = MessageBadge.Create(Phone());
         }
         catch (Exception e)
         {
-            Plugin.Logger.LogError($"Failed to create track list: {e}");
+            Plugin.Logger.LogError($"Failed to create phone UI: {e}");
         }
     }
 
@@ -188,6 +185,8 @@ public sealed class TrackPicker : MonoBehaviour
         {
             phone_ = instance;
             view_ = null;
+            badge_ = null;
+            ListActive = false;
             Plugin.Debug("PhoneController found.");
             if (Plugin.Verbose.Value && !dumped_)
             {

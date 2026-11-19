@@ -8,25 +8,24 @@ using UnityEngine.UI;
 namespace NR.PhoneTrackPicker;
 
 /// <summary>
-/// Хуки на новый телефон (3.2.7, PlanetJem.Phone.PhoneController).
+/// Хуки на телефон 3.2.7 (PlanetJem.Phone.PhoneController).
 ///
-/// Мелкие методы телефона (SampleInput, RefreshPlayer, GetHomePrompts...) в сборке игры
-/// встроены компилятором в вызывающий код, и хуки на них не срабатывают. Поэтому цепляемся
-/// за PhoneController.Update — его вызывает сам движок:
-///  - перед Update: читаем ↑/↓/Enter и «съедаем» их через GameInput.Consume, пока фокус в списке;
-///  - после Update: гасим подсветку плеера и меняем подсказку Pause → Play.
+/// Мелкие методы телефона (SampleInput, RefreshPlayer...) в сборке игры встроены компилятором
+/// в вызывающий код, и хуки на них не срабатывают. Поэтому цепляемся за PhoneController.Update —
+/// его вызывает сам движок:
+///  - перед Update: ↑/↓ листают список, Enter включает выбранный трек — эти нажатия
+///    «съедаем» через GameInput.Consume, чтобы телефон их не увидел;
+///    Enter на уже играющем треке отдаём телефону — это его родная пауза;
+///  - после Update: подсказка Pause → Play, скрываем родное меню и большое уведомление.
 /// </summary>
 internal static class PhoneHooks
 {
-    /// <summary>Цвета строк меню: обычный и фокус (фокус снимаем с иконок плеера перед входом в список).</summary>
-    public static Color NormalColor = new(0.5f, 0.5f, 0.5f, 1f);
-    public static Color FocusColor = new(1f, 0.8f, 0.2f, 1f);
+    /// <summary>Жёлтый цвет телефона (цвет фокуса иконок плеера). Уточняется на лету.</summary>
+    public static Color Accent = new(0.698f, 0.593f, 0.253f, 1f);
+    private static bool accentKnown_;
 
-    private static readonly InputActionId[] ListActions =
-        { InputActionId.NavUp, InputActionId.NavDown, InputActionId.NavConfirm };
+    private static readonly InputActionId[] ListActions = { InputActionId.NavUp, InputActionId.NavDown };
 
-    private static readonly List<Image> playerIcons_ = new();
-    private static PhoneController iconsOwner_;
     private static bool loggedNavActions_;
 
     public static void Install(Harmony harmony)
@@ -58,35 +57,34 @@ internal static class PhoneHooks
         var picker = TrackPicker.Instance;
         if (picker == null)
             return;
-        LogStateOnKeys(__instance, picker);
+
         if (!picker.CanUseList())
         {
-            picker.ExitList("phone not available");
+            picker.SetActive(false, __instance);
             return;
         }
+        picker.SetActive(true, __instance);
 
-        bool up = GameInput.Pressed(InputActionId.NavUp);
-        bool down = GameInput.Pressed(InputActionId.NavDown);
-        bool confirm = GameInput.Pressed(InputActionId.NavConfirm);
+        // Фокус телефона держим на плеере: тогда Enter на играющем треке — родная пауза.
+        if (__instance.focus_ != 0)
+            __instance.SetFocus(0);
 
-        if (!picker.ListActive)
-        {
-            // ↓ на последней строке меню — фокус «проваливается» в наш список.
-            if (down && picker.IsFocusOnLastRow())
-            {
-                RememberFocusColor(__instance);
-                picker.EnterList();
-                GameInput.Consume(InputActionId.NavDown);
-            }
-            return;
-        }
-
-        if (up) picker.Move(-1);
-        if (down) picker.Move(+1);
-        if (confirm) picker.PlaySelected();
-
+        if (GameInput.Pressed(InputActionId.NavUp)) picker.Move(-1);
+        if (GameInput.Pressed(InputActionId.NavDown)) picker.Move(+1);
         foreach (var action in ListActions)
             GameInput.Consume(action);
+
+        if (GameInput.Pressed(InputActionId.NavConfirm) && !picker.SelectedIsCurrent())
+        {
+            picker.PlaySelected();
+            GameInput.Consume(InputActionId.NavConfirm);
+        }
+
+        if (MessagesKeyPressed() && picker.MessageCount(__instance) > 0)
+        {
+            Plugin.Debug("Open inbox");
+            __instance.OpenInbox();
+        }
     }
 
     private static void AfterPhoneUpdate(PhoneController __instance)
@@ -95,85 +93,72 @@ internal static class PhoneHooks
         if (picker is not { ListActive: true })
             return;
 
-        // Фокус в списке — иконки плеера рисуем без подсветки.
-        foreach (var icon in PlayerIcons(__instance))
-            if (icon != null && icon.color != NormalColor)
-                icon.color = NormalColor;
+        RememberAccent(__instance);
 
-        // Правая подсказка: «Pause» → «Play».
-        var softKey = __instance.softKeyRight_;
-        var text = softKey?.Text;
-        if (text != null && text.Contains("Pause"))
-            softKey.SetText(text.Replace("Pause", "Play"));
-    }
+        // Родное меню под плеером и большое уведомление о сообщениях скрываем —
+        // вместо них наш список и уведомление в левом верхнем углу.
+        var menu = __instance.menuContent_;
+        if (menu != null && menu.gameObject.activeSelf)
+            menu.gameObject.SetActive(false);
+        var alert = __instance.alert_;
+        if (alert != null && alert.activeSelf)
+            alert.SetActive(false);
 
-    /// <summary>Иконки плеера (PLAY, PAUSE, REWIND, NEXT) рядом с названием трека.</summary>
-    private static List<Image> PlayerIcons(PhoneController phone)
-    {
-        if (iconsOwner_ == phone && playerIcons_.Count > 0)
-            return playerIcons_;
-
-        playerIcons_.Clear();
-        iconsOwner_ = phone;
-        var music = phone.nowPlayingText_?.transform.parent?.parent;
-        if (music == null)
-            return playerIcons_;
-        foreach (var name in new[] { "PLAY", "PAUSE", "REWIND", "NEXT" })
+        // Правая подсказка: «Pause» → «Play», если выбран не тот трек, что играет.
+        if (!picker.SelectedIsCurrent())
         {
-            var t = music.Find(name);
-            var img = t != null ? t.GetComponent<Image>() : null;
-            if (img != null)
-                playerIcons_.Add(img);
-        }
-        Plugin.Debug($"Player icons found: {playerIcons_.Count}");
-        return playerIcons_;
-    }
-
-    /// <summary>Пока фокус на плеере, его иконки нарисованы цветом фокуса — запоминаем его для списка.</summary>
-    private static void RememberFocusColor(PhoneController phone)
-    {
-        foreach (var icon in PlayerIcons(phone))
-        {
-            if (icon == null || !icon.gameObject.activeInHierarchy)
-                continue;
-            if (icon.color != NormalColor)
-            {
-                FocusColor = icon.color;
-                Plugin.Debug($"Focus color: {FocusColor}");
-            }
-            return;
+            var softKey = __instance.softKeyRight_;
+            var text = softKey?.Text;
+            if (text != null && text.Contains("Pause"))
+                softKey.SetText(text.Replace("Pause", "Play"));
         }
     }
 
-    /// <summary>Отладка: при нажатии стрелок/Enter пишем, что видит мод.</summary>
-    private static void LogStateOnKeys(PhoneController phone, TrackPicker picker)
+    /// <summary>Когда список выключается — возвращаем родное меню.</summary>
+    public static void RestoreNativeMenu(PhoneController phone)
     {
-        if (!Plugin.Verbose.Value)
-            return;
+        var menu = phone?.menuContent_;
+        if (menu != null && !menu.gameObject.activeSelf)
+            menu.gameObject.SetActive(true);
+    }
 
-        bool rawUp = false, rawDown = false, rawEnter = false;
+    private static bool MessagesKeyPressed()
+    {
+        var key = Plugin.MessagesKey.Value;
+        if (key == KeyCode.None)
+            return false;
         try
         {
             var kb = Rewired.ReInput.controllers?.Keyboard;
-            if (kb != null)
-            {
-                rawUp = kb.GetKeyDown(KeyCode.UpArrow);
-                rawDown = kb.GetKeyDown(KeyCode.DownArrow);
-                rawEnter = kb.GetKeyDown(KeyCode.Return);
-            }
+            if (kb == null)
+                return false;
+            if (kb.GetKeyDown(key))
+                return true;
+            // Цифра 0 — и на верхнем ряду, и на цифровом блоке.
+            return key == KeyCode.Alpha0 && kb.GetKeyDown(KeyCode.Keypad0);
         }
-        catch { }
+        catch
+        {
+            return false;
+        }
+    }
 
-        if (!rawUp && !rawDown && !rawEnter)
+    /// <summary>Цвет фокуса берём с иконки плеера: фокус телефона всегда на плеере.</summary>
+    private static void RememberAccent(PhoneController phone)
+    {
+        if (accentKnown_)
             return;
-
-        Plugin.Logger.LogInfo(
-            $"[f{Time.frameCount}] keys up={rawUp} down={rawDown} enter={rawEnter} | " +
-            $"Pressed NavUp={GameInput.Pressed(InputActionId.NavUp)} NavDown={GameInput.Pressed(InputActionId.NavDown)} " +
-            $"NavConfirm={GameInput.Pressed(InputActionId.NavConfirm)} | raised={PhoneController.IsRaised} " +
-            $"screen={phone.Screen} call={phone.CallActive}/{phone.CallSequenceActive}/{phone.IsCallPromptOpen} " +
-            $"foreign={phone.foreignUiDepth_} house={phone.houseViewingActive_} focus={phone.focus_}/{phone.FocusCount} " +
-            $"canUse={picker.CanUseList()} listActive={picker.ListActive}");
+        var music = phone.nowPlayingText_?.transform.parent?.parent;
+        var rewind = music?.Find("REWIND")?.GetComponent<Image>();
+        if (rewind == null)
+            return;
+        var c = rewind.color;
+        if (c.r > c.b + 0.15f) // жёлтый, а не серый «без фокуса»
+        {
+            Accent = c;
+            accentKnown_ = true;
+            Plugin.Debug($"Accent color: {Accent}");
+        }
     }
 
     private static void LogNavActionsOnce()
