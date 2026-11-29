@@ -200,16 +200,29 @@ internal sealed class MessageBadge
         if (time == null)
             return null;
 
-        var go = Object.Instantiate(time.gameObject, time.transform.parent).Cast<GameObject>();
+        var parent = time.transform.parent;
+        var go = Object.Instantiate(time.gameObject, parent).Cast<GameObject>();
         go.name = "NR Message Badge";
         var rt = go.GetComponent<RectTransform>();
         var src = time.RectTransform;
-        // Часы стоят справа сверху (выравнивание TopRight) — ставим зеркально слева, правее значка сети.
-        rt.anchoredPosition = new Vector2(-src.anchoredPosition.x + BadgeShiftX, src.anchoredPosition.y);
+
+        // Часы прижаты к правому краю экрана. Ставим надпись зеркально: её левый край на таком же
+        // расстоянии от левого края экрана, как правый край часов от правого (+ отступ под значок сети).
+        float screenCenter = phone.homeScreen_ != null
+            ? parent.InverseTransformPoint(phone.homeScreen_.transform.position).x
+            : 0f;
+        float width = src.rect.width * src.localScale.x;
+        float timeRight = src.anchoredPosition.x + (1f - src.pivot.x) * width;
+        float left = 2f * screenCenter - timeRight + BadgeShiftX;
+        rt.pivot = new Vector2(0f, src.pivot.y);
+        rt.anchoredPosition = new Vector2(left, src.anchoredPosition.y);
 
         var tmp = go.GetComponent<TMP_Text>();
         tmp.alignment = TextAlignmentOptions.TopLeft;
         tmp.enableWordWrapping = false;
+        tmp.enableAutoSizing = false;
+        tmp.fontSize = time.text_ != null ? time.text_.fontSize * BadgeFontScale : tmp.fontSize;
+        Plugin.Debug($"Message badge: screenCenter={screenCenter:0.#} timeRight={timeRight:0.#} left={left:0.#}");
 
         go.SetActive(false);
         Plugin.Debug("Message badge created.");
@@ -217,7 +230,10 @@ internal sealed class MessageBadge
     }
 
     /// <summary>Сдвиг вправо, чтобы не налезать на значок сети в левом углу.</summary>
-    private const float BadgeShiftX = 22f;
+    private const float BadgeShiftX = 26f;
+
+    /// <summary>Надпись чуть мельче часов.</summary>
+    private const float BadgeFontScale = 0.8f;
 
     public void Show(int count, string key, Color accent)
     {
