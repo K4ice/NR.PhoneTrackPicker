@@ -39,7 +39,7 @@ internal static class UiDump
         var tmp = t.GetComponent<TMP_Text>();
         if (tmp != null)
             sb.Append($"  text='{tmp.text}' font={tmp.font?.name} size={tmp.fontSize:0.#} color={tmp.color} " +
-                      $"align={tmp.alignment} wrap={tmp.enableWordWrapping} overflow={tmp.overflowMode}");
+                      $"align={tmp.alignment} wrap={tmp.textWrappingMode} overflow={tmp.overflowMode}");
 
         var img = t.GetComponent<UnityEngine.UI.Image>();
         if (img != null)

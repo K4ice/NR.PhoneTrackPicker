@@ -83,7 +83,7 @@ internal sealed class PhoneListView
             var tmp = go.GetComponent<TMP_Text>();
             tmp.enableAutoSizing = false;
             tmp.fontSize = FontSize;
-            tmp.enableWordWrapping = false;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
             tmp.overflowMode = TextOverflowModes.Ellipsis;
             tmp.alignment = TextAlignmentOptions.MidlineLeft;
             tmp.raycastTarget = false;
@@ -219,7 +219,7 @@ internal sealed class MessageBadge
 
         var tmp = go.GetComponent<TMP_Text>();
         tmp.alignment = TextAlignmentOptions.TopLeft;
-        tmp.enableWordWrapping = false;
+        tmp.textWrappingMode = TextWrappingModes.NoWrap;
         tmp.enableAutoSizing = false;
         tmp.fontSize = time.text_ != null ? time.text_.fontSize * BadgeFontScale : tmp.fontSize;
         Plugin.Debug($"Message badge: screenCenter={screenCenter:0.#} timeRight={timeRight:0.#} left={left:0.#}");
