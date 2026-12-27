@@ -1,9 +1,9 @@
 # Phone Track Picker for NIGHT-RUNNERS
 
 Pick any track of the current playlist right on the in-game phone.
-A 5-row track list appears under the player controls — scroll it with the arrow keys and press Enter to play.
+A 5-row track list appears under the player controls as soon as you raise the phone — scroll it with the arrow keys and press Enter to play.
 
-> **Game version:** 3.1.11 (Private Alpha) · **Loader:** BepInEx 6 IL2CPP (be.788+)
+> **Game version:** 3.3.12 (Private Alpha) · **Loader:** BepInEx 6 IL2CPP, a build **newer than be.794** (see [Installation](#installation))
 
 Works great together with [Custom Music](https://github.com/K4ice/NR.CustomMusic) — your own tracks show up in the list too. Each mod also works on its own.
 
@@ -13,24 +13,25 @@ Works great together with [Custom Music](https://github.com/K4ice/NR.CustomMusic
 
 ## Controls
 
-| Key | Phone closed | Phone open |
-|---|---|---|
-| **↑ hold** (~0.35 s) | open the phone | close the phone |
-| **↑ tap** | — | move selection up |
-| **↓ tap** | as usual | move selection down |
-| **Enter** | as usual | play the selected track |
-| **← ← / → →** | as usual | as usual (previous / next track) |
+Raise the phone the way you always do. While its home screen is open:
 
-- The phone now opens on **hold** instead of a tap, so short taps can scroll the list.
+| Key | Action |
+|---|---|
+| **↑ / ↓** | move the selection |
+| **Enter** | play the selected track; on the track that is already playing — pause, as in the vanilla game |
+| **← / →** | as usual (player buttons) |
+| **0** | open messages, if there are any |
+
 - The currently playing track is marked with ▶, the selected one is highlighted.
 - The list follows the current playlist: garage, streets, meetspot or race.
-- While the phone is used by the game itself (calls, messages, story) the mod does nothing — Enter and arrows work as in the vanilla game.
-- The phone key follows your in-game key binding.
+- The list takes the place of the phone's own menu, and the big message alert becomes a small `MSG` label in the top left corner.
+- During calls and on other phone screens the mod does nothing.
 
 ## Installation
 
-1. Install **BepInEx 6 (IL2CPP, x64)**, build **be.788 or newer**: <https://builds.bepinex.dev/projects/bepinex_be>
+1. Install **BepInEx 6 (IL2CPP, x64)**: <https://builds.bepinex.dev/projects/bepinex_be>
    Unzip it into the game folder (next to `NIGHT-RUNNERS PRIVATE ALPHA.exe`) and launch the game once.
+   **be.794 and older do not work with game 3.3.12:** they cannot read its IL2CPP metadata (v111). The fix is in progress in Cpp2IL: [SamboyCoding/Cpp2IL#646](https://github.com/SamboyCoding/Cpp2IL/pull/646).
 2. Download `NR.PhoneTrackPicker-x.y.z.zip` from [Releases](../../releases) and unzip it into the game folder.
 3. Launch the game.
 
@@ -42,14 +43,16 @@ To uninstall, delete `BepInEx/plugins/NR.PhoneTrackPicker`.
 
 | Setting | Default | Description |
 |---|---|---|
-| `HoldSeconds` | `0.35` | How long to hold the phone key to open/close the phone. |
+| `MessagesKey` | `Alpha0` | Key that opens messages on the phone (`Alpha0` = 0, on the number pad too; `None` = off). |
 | `Verbose` | `false` | Detailed logging for troubleshooting. |
+
+`HoldSeconds` from 1.0.0 is no longer used.
 
 ## Troubleshooting
 
 Open `BepInEx/LogOutput.log` and look for lines with `[Phone Track Picker]`. For a bug report, set `Verbose = true`, reproduce the problem and attach the log.
 
-Unlike Custom Music, this mod hooks the game's input and phone UI, so a game update may break it. If the phone behaves oddly after an update, remove the mod folder and wait for an update.
+Unlike Custom Music, this mod hooks the game's phone, so a game update may break it. If the phone behaves oddly after an update, remove the mod folder and wait for an update.
 
 ## Building from source
 
@@ -62,9 +65,10 @@ dotnet build
 
 The DLL is copied into the game's `BepInEx/plugins/NR.PhoneTrackPicker` automatically. `package.ps1` builds the release zip.
 
-- `PhoneInput.cs` — input hooks (hold-to-open, blocking keys while the list is open)
+- `PhoneHooks.cs` — the hook on the phone: keys, hiding the native menu
 - `TrackPicker.cs` — selection logic and playing the chosen track
-- `PhoneListView.cs` — the list on the phone screen
+- `PhoneListView.cs` — the list and the message label on the phone screen
+- `UiDump.cs` — writes the phone UI structure to the log when `Verbose = true`
 
 ## License
 
@@ -74,27 +78,29 @@ The DLL is copied into the game's `BepInEx/plugins/NR.PhoneTrackPicker` automati
 
 ## Русский
 
-Выбор любого трека текущего плейлиста прямо на телефоне в игре. Под кнопками плеера появляется список из 5 треков: листаешь стрелками, Enter включает.
+Выбор любого трека текущего плейлиста прямо на телефоне в игре. Поднимаешь телефон, и под кнопками плеера сразу виден список из 5 треков: листаешь стрелками, Enter включает.
 
-> **Версия игры:** 3.1.11 · **Загрузчик:** BepInEx 6 IL2CPP (be.788+)
+> **Версия игры:** 3.3.12 · **Загрузчик:** BepInEx 6 IL2CPP, сборка **новее be.794** (см. «Установка»)
 
 Хорошо работает вместе с [Custom Music](https://github.com/K4ice/NR.CustomMusic): твои треки тоже появятся в списке. Каждый мод работает и сам по себе.
 
 ### Управление
 
-| Кнопка | Телефон закрыт | Телефон открыт |
-|---|---|---|
-| **↑ зажать** (~0,35 с) | открыть телефон | закрыть телефон |
-| **↑ коротко** | — | выбор вверх |
-| **↓ коротко** | как обычно | выбор вниз |
-| **Enter** | как обычно | включить выбранный трек |
-| **← ← / → →** | как обычно | как обычно (переключение трека) |
+Телефон поднимается как обычно. Пока открыт его домашний экран:
 
-Текущий трек отмечен ▶, выбранный подсвечен. Когда телефоном пользуется сама игра (звонки, SMS, сюжет), мод ничего не перехватывает.
+| Кнопка | Действие |
+|---|---|
+| **↑ / ↓** | выбор трека |
+| **Enter** | включить выбранный трек; на уже играющем — пауза, как в обычной игре |
+| **← / →** | как обычно (кнопки плеера) |
+| **0** | открыть сообщения, если они есть |
+
+Текущий трек отмечен ▶, выбранный подсвечен. Список занимает место родного меню телефона, а большое уведомление о сообщениях заменено маленькой надписью `MSG` слева вверху. Во время звонков и на других экранах мод ничего не делает.
 
 ### Установка
 
-1. Установи **BepInEx 6 (IL2CPP, x64)**, сборку **be.788 или новее**: <https://builds.bepinex.dev/projects/bepinex_be>. Распакуй в папку игры и один раз запусти игру.
+1. Установи **BepInEx 6 (IL2CPP, x64)**: <https://builds.bepinex.dev/projects/bepinex_be>. Распакуй в папку игры и один раз запусти игру.
+   **be.794 и старше с игрой 3.3.12 не работают:** они не читают её метаданные IL2CPP (v111). Исправление готовится в Cpp2IL: [SamboyCoding/Cpp2IL#646](https://github.com/SamboyCoding/Cpp2IL/pull/646).
 2. Скачай `NR.PhoneTrackPicker-x.y.z.zip` из [Releases](../../releases) и распакуй в папку игры.
 3. Запускай игру.
 
@@ -102,4 +108,4 @@ The DLL is copied into the game's `BepInEx/plugins/NR.PhoneTrackPicker` automati
 
 ### Настройки
 
-`BepInEx/config/nr.phonetrackpicker.cfg`: `HoldSeconds` — сколько держать ↑ для открытия телефона, `Verbose` — подробный лог.
+`BepInEx/config/nr.phonetrackpicker.cfg`: `MessagesKey` — клавиша сообщений (`Alpha0` = 0, `None` = выключить), `Verbose` — подробный лог. `HoldSeconds` из версии 1.0.0 больше не используется.
