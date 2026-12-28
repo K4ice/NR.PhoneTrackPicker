@@ -3,7 +3,9 @@
 Pick any track of the current playlist right on the in-game phone.
 A 5-row track list appears under the player controls as soon as you raise the phone — scroll it with the arrow keys and press Enter to play.
 
-> **Game version:** 3.3.12 (Private Alpha) · **Loader:** BepInEx 6 IL2CPP, a build **newer than be.794** (see [Installation](#installation))
+> **Game version:** 3.4.6 (Private Alpha) · **Loader:** BepInEx 6 IL2CPP be.794 **with three DLLs replaced** (see [Installation](#installation))
+>
+> For game 3.1.11 use [version 1.0.0](../../releases/tag/v1.0.0).
 
 Works great together with [Custom Music](https://github.com/K4ice/NR.CustomMusic) — your own tracks show up in the list too. Each mod also works on its own.
 
@@ -29,11 +31,20 @@ Raise the phone the way you always do. While its home screen is open:
 
 ## Installation
 
-1. Install **BepInEx 6 (IL2CPP, x64)**: <https://builds.bepinex.dev/projects/bepinex_be>
-   Unzip it into the game folder (next to `NIGHT-RUNNERS PRIVATE ALPHA.exe`) and launch the game once.
-   **be.794 and older do not work with game 3.3.12:** they cannot read its IL2CPP metadata (v111). The fix is in progress in Cpp2IL: [SamboyCoding/Cpp2IL#646](https://github.com/SamboyCoding/Cpp2IL/pull/646).
-2. Download `NR.PhoneTrackPicker-x.y.z.zip` from [Releases](../../releases) and unzip it into the game folder.
-3. Launch the game.
+1. Install **BepInEx 6 (IL2CPP, x64)**, build **be.794**: <https://builds.bepinex.dev/projects/bepinex_be>
+   Unzip it into the game folder (next to `NIGHT-RUNNERS PRIVATE ALPHA.exe`). Do not launch the game yet.
+2. **Replace three DLLs in `BepInEx/core`.** Game 3.4.6 uses a new metadata format (v112) that the Cpp2IL bundled with be.794 cannot read. Take the files from the official Cpp2IL packages (a `.nupkg` is a regular zip: rename it or open it with 7-Zip):
+
+   | Package | File to copy into `BepInEx/core` |
+   |---|---|
+   | [samboy063.cpp2il.core.2022.1.0-development.1785.nupkg](https://nuget.samboy.dev/v3/package/samboy063.cpp2il.core/2022.1.0-development.1785/samboy063.cpp2il.core.2022.1.0-development.1785.nupkg) | `lib/netstandard2.0/Cpp2IL.Core.dll` |
+   | [samboy063.libcpp2il.2022.1.0-development.1785.nupkg](https://nuget.samboy.dev/v3/package/samboy063.libcpp2il/2022.1.0-development.1785/samboy063.libcpp2il.2022.1.0-development.1785.nupkg) | `lib/net6.0/LibCpp2IL.dll` |
+   | [stablenamedotnet.0.1.0-development.1785.nupkg](https://nuget.samboy.dev/v3/package/stablenamedotnet/0.1.0-development.1785/stablenamedotnet.0.1.0-development.1785.nupkg) | `lib/netstandard2.0/StableNameDotNet.dll` |
+
+   A BepInEx build newer than be.794 may already include this; then skip this step.
+3. Launch the game once without mods and wait for the menu. The first launch takes about a minute.
+4. Download `NR.PhoneTrackPicker-x.y.z.zip` from [Releases](../../releases) and unzip it into the game folder.
+5. Launch the game.
 
 To uninstall, delete `BepInEx/plugins/NR.PhoneTrackPicker`.
 
@@ -80,7 +91,9 @@ The DLL is copied into the game's `BepInEx/plugins/NR.PhoneTrackPicker` automati
 
 Выбор любого трека текущего плейлиста прямо на телефоне в игре. Поднимаешь телефон, и под кнопками плеера сразу виден список из 5 треков: листаешь стрелками, Enter включает.
 
-> **Версия игры:** 3.3.12 · **Загрузчик:** BepInEx 6 IL2CPP, сборка **новее be.794** (см. «Установка»)
+> **Версия игры:** 3.4.6 · **Загрузчик:** BepInEx 6 IL2CPP be.794 **с заменой трёх DLL** (см. «Установка»)
+>
+> Для игры 3.1.11 нужна [версия 1.0.0](../../releases/tag/v1.0.0).
 
 Хорошо работает вместе с [Custom Music](https://github.com/K4ice/NR.CustomMusic): твои треки тоже появятся в списке. Каждый мод работает и сам по себе.
 
@@ -99,10 +112,19 @@ The DLL is copied into the game's `BepInEx/plugins/NR.PhoneTrackPicker` automati
 
 ### Установка
 
-1. Установи **BepInEx 6 (IL2CPP, x64)**: <https://builds.bepinex.dev/projects/bepinex_be>. Распакуй в папку игры и один раз запусти игру.
-   **be.794 и старше с игрой 3.3.12 не работают:** они не читают её метаданные IL2CPP (v111). Исправление готовится в Cpp2IL: [SamboyCoding/Cpp2IL#646](https://github.com/SamboyCoding/Cpp2IL/pull/646).
-2. Скачай `NR.PhoneTrackPicker-x.y.z.zip` из [Releases](../../releases) и распакуй в папку игры.
-3. Запускай игру.
+1. Скачай **BepInEx 6 (IL2CPP, x64)**, сборку **be.794**: <https://builds.bepinex.dev/projects/bepinex_be>. Распакуй в папку игры (рядом с `NIGHT-RUNNERS PRIVATE ALPHA.exe`). Игру пока не запускай.
+2. **Замени три DLL в `BepInEx/core`.** В игре 3.4.6 новый формат метаданных (v112), а Cpp2IL из be.794 его не читает. Файлы возьми из официальных пакетов Cpp2IL (`.nupkg` — обычный zip: переименуй или открой в 7-Zip):
+
+   | Пакет | Какой файл положить в `BepInEx/core` |
+   |---|---|
+   | [samboy063.cpp2il.core.2022.1.0-development.1785.nupkg](https://nuget.samboy.dev/v3/package/samboy063.cpp2il.core/2022.1.0-development.1785/samboy063.cpp2il.core.2022.1.0-development.1785.nupkg) | `lib/netstandard2.0/Cpp2IL.Core.dll` |
+   | [samboy063.libcpp2il.2022.1.0-development.1785.nupkg](https://nuget.samboy.dev/v3/package/samboy063.libcpp2il/2022.1.0-development.1785/samboy063.libcpp2il.2022.1.0-development.1785.nupkg) | `lib/net6.0/LibCpp2IL.dll` |
+   | [stablenamedotnet.0.1.0-development.1785.nupkg](https://nuget.samboy.dev/v3/package/stablenamedotnet/0.1.0-development.1785/stablenamedotnet.0.1.0-development.1785.nupkg) | `lib/netstandard2.0/StableNameDotNet.dll` |
+
+   В сборках новее be.794 это может быть уже исправлено, тогда этот шаг не нужен.
+3. Один раз запусти игру без модов и дождись меню. Первый запуск идёт около минуты.
+4. Скачай `NR.PhoneTrackPicker-x.y.z.zip` из [Releases](../../releases) и распакуй в папку игры.
+5. Запускай игру.
 
 Удалить мод: удали папку `BepInEx/plugins/NR.PhoneTrackPicker`.
 
